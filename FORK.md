@@ -371,8 +371,10 @@ from conventional commits, via the org's shared workflows
    product `wireviz`) through the shared `publish-relay.yml` workflow.
 
 `workflow_dispatch` with an existing tag re-runs steps 3-4 for that tag.
-The workflow needs two repository secrets: `GH_PAT_RELEASEPLEASE` (so the
-tag and release PR are created by a real user token) and `RELAY_API_SECRET`.
+The workflow needs the release app's key, `RELEASE_APP_PRIVATE_KEY`, in the
+environment `release` (deployments from `master` only), so the tag and release
+PR are made by a token that starts workflows; and the repository secret
+`RELAY_API_SECRET`.
 
 Install a release with the wheel URL from the GitHub Release or Relay, or
 pin the tag directly:
