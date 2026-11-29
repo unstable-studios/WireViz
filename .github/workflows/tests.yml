@@ -12,6 +12,10 @@ jobs:
   # release-please's PRs only touch the version, changelog and manifest;
   # validate their shape (shared check) in addition to running the suite
   release-check:
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
     if: startsWith(github.head_ref, 'release-please') || github.actor == 'release-please[bot]'
     uses: unstable-studios/.github/.github/workflows/release-pr-check.yml@main
 
