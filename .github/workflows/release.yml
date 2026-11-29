@@ -16,9 +16,9 @@ on:
         description: "Existing git tag to rebuild and publish (e.g. v0.5.0)"
         required: true
 
+# The called job uses the release app's token, not GITHUB_TOKEN.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -28,8 +28,13 @@ jobs:
   release-please:
     if: github.event_name == 'push'
     uses: unstable-studios/.github/.github/workflows/release-please.yml@main
-    secrets:
-      GH_PAT_RELEASEPLEASE: ${{ secrets.GH_PAT_RELEASEPLEASE }}
+    with:
+      # The release app's key is only in the environment `release`, which only
+      # master can use, so pull requests can't mint a token that pushes tags.
+      environment: release
+      # Never fall back to the org PAT, which pull requests could read.
+      require-app: true
+    secrets: inherit
 
   build:
     name: Build & attach artifacts
