@@ -76,3 +76,14 @@ class ConflictingValueError(WireVizError):
     def __init__(self, message: str, conflicts: List[tuple]):
         super().__init__(message)
         self.conflicts = conflicts
+
+
+class WireFitError(WireVizError):
+    """A wire does not suit the terminal, seal or splice it goes into.
+
+    Raised in `strict` mode only; otherwise each misfit is a warning.
+    """
+
+    def __init__(self, message: str, misfits: list):
+        super().__init__(message)
+        self.misfits = misfits  # wv_fit.Misfit objects

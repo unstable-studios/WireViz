@@ -81,7 +81,8 @@ epilog += ", ".join([f"{key} ({value.upper()})" for key, value in format_codes.i
     is_flag=True,
     default=False,
     help="Treat duplicate YAML keys and unreferenced components as errors "
-    "rather than silently dropping them.",
+    "rather than silently dropping them, and wires that do not suit their "
+    "terminal, seal or splice as errors rather than warnings.",
 )
 @click.option(
     "-V",

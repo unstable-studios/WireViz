@@ -60,6 +60,7 @@ tweak:  # optional tweaking of .gv output
   spn: <str>             # supplier part number
   additional_components: # additional components
     - <additional-component> # additional component (see below)
+  fits: <fits>           # the wire that every pin accepts (see Wire fit)
 
   # pinout information
   # at least one of the following must be specified
@@ -112,6 +113,8 @@ tweak:  # optional tweaking of .gv output
                                 # different units result in separate BOM entries.
                                 # If omitted, the length is unknown: the BOM shows "?" on
                                 # a separate line, and never adds it to known lengths.
+  od: <int/float>[ mm]  # insulation diameter of each wire, not of the whole cable.
+                        # Only used to check the wire fit (see Wire fit).
   shield: <bool/color>  # defaults to false
                         # setting to true will display the shield as a thin black line
                         # using a color (see below) will render the shield in that color
@@ -430,6 +433,10 @@ Parts can be added to a connector or cable in the section `<additional-component
   supplier: <str>      # supplier name  
   spn: <str>           # supplier part number
   bgcolor: <color>     # Background color of entry in diagram component box
+  # only when used in a connector:
+  fits: <fits>         # the wire this part accepts (see Wire fit)
+  pins: <List>         # pin numbers or labels where this part is used, for the
+                       # wire fit check (defaults to every pin; does not change qty)
 ```
 
 Alternatively items can be added to just the BOM by putting them in the section `<bom-item>` above.
@@ -447,6 +454,55 @@ Alternatively items can be added to just the BOM by putting them in the section 
   supplier: <str>      # supplier name  
   spn: <str>           # supplier part number
 ```
+
+## Wire fit
+
+State the wire that a terminal, seal or splice accepts, and WireViz reports the wires
+that do not suit it. A misfit is a warning, or an error with `--strict`.
+
+`<fits>` takes the ratings from the part's datasheet. Give at least one:
+
+```yaml
+fits:
+  awg: <size or range>  # conductor size, e.g. 18-16 or 2-1/0 (write 2/0, not 00)
+  mm2: <size or range>  # conductor area, e.g. 1.0-2.0
+  od: <size or range>   # insulation diameter in mm, e.g. 2.2-3.0
+```
+
+For example:
+
+```yaml
+connectors:
+  X1:
+    pincount: 3
+    additional_components:
+      - {type: Terminal, mpn: T-16, qty: 2, pins: [1, 2], fits: {awg: 18-16, mm2: 1.0-2.0}}
+      - {type: Terminal, mpn: T-12, qty: 1, pins: [3], fits: {awg: 14-12, mm2: 2.5-4.0}}
+      - {type: Wire seal, mpn: S-3, qty: 3, fits: {od: 2.2-3.0}}
+  SP1: {style: simple, type: Splice, fits: {awg: 12-10}}
+cables:
+  W1: {wirecount: 1, gauge: 16 AWG, od: 2.26}
+```
+
+```text
+SP1: takes 12-10 AWG (3.31-5.26 mm²); W1 + W2 total 2.62 mm², too small
+```
+
+- Wires that share a pin count by their total conductor area. That suits a parallel
+  splice, but not a butt splice, which crimps each side on its own.
+- AWG wires are held to `awg` and all others to `mm2`. If a part has only the other
+  rating, a single wire is compared at the nearest standard size, so give both when
+  the datasheet does.
+- An `od` rating means one wire per pin. Two wires there is a misfit.
+- Sizes may be up to 2% outside a range, because datasheets round them.
+- For a rating with only an upper limit, start the range at 0 for `mm2` and `od`
+  (`od: 0-3.0`), and at a very thin size for `awg` (`awg: 40-16` for up to 16 AWG).
+- A part with `qty: 0` is not checked.
+- If a wire has no `gauge` or `od` to compare, or a pin has a loop on it, a warning
+  says what was not checked.
+
+A total within range does not prove that the wires go into the barrel: the area is
+copper only, and stranded wires do not pack without gaps.
 
 ## GraphViz tweaking (experimental)
 

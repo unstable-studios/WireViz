@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
 from wireviz.wv_colors import COLOR_CODES, Color, ColorMode, Colors, ColorScheme
+from wireviz.wv_fit import Fits, parse_od
 from wireviz.wv_helper import aspect_ratio, int2tuple
 
 # Each type alias have their legal values described in comments - validation might be implemented in the future
@@ -203,7 +204,12 @@ class AdditionalComponent:
     qty: float = 1
     unit: Optional[str] = None
     qty_multiplier: Union[ConnectorMultiplier, CableMultiplier, None] = None
+    pins: Union[Pin, List[Pin], None] = None  # where it is used; None: every pin
+    fits: Optional[Fits] = None  # the wire it accepts
     bgcolor: Optional[Color] = None
+
+    def __post_init__(self) -> None:
+        self.fits = Fits.parse(self.fits)
 
     @property
     def description(self) -> str:
@@ -239,6 +245,7 @@ class Connector:
     hide_disconnected_pins: bool = False
     loops: List[List[Pin]] = field(default_factory=list)
     ignore_in_bom: bool = False
+    fits: Optional[Fits] = None  # the wire it accepts at every pin
     additional_components: List[AdditionalComponent] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -293,9 +300,30 @@ class Connector:
                 # Make sure loop connected pins are not hidden.
                 self.activate_pin(pin, None)
 
-        for i, item in enumerate(self.additional_components):
-            if isinstance(item, dict):
-                self.additional_components[i] = AdditionalComponent(**item)
+        try:
+            self.fits = Fits.parse(self.fits)
+            for i, item in enumerate(self.additional_components):
+                if isinstance(item, dict):
+                    self.additional_components[i] = AdditionalComponent(**item)
+        except ValueError as e:
+            raise ValueError(f"Connector {self.name}: {e}") from e
+
+    def resolve_pin(self, pin: Pin) -> Pin:
+        """Return the pin number for a pin number or pin label."""
+        # check if provided name is ambiguous
+        if pin in self.pins and pin in self.pinlabels:
+            if self.pins.index(pin) != self.pinlabels.index(pin):
+                raise Exception(
+                    f"{self.name}:{pin} is defined both in pinlabels and pins, for different pins."
+                )
+            # TODO: Maybe issue a warning if present in both lists but referencing the same pin?
+        if pin in self.pinlabels:
+            if self.pinlabels.count(pin) > 1:
+                raise Exception(f"{self.name}:{pin} is defined more than once.")
+            pin = self.pins[self.pinlabels.index(pin)]  # map pin name to pin number
+        if pin not in self.pins:
+            raise Exception(f"{self.name}:{pin} not found.")
+        return pin
 
     def activate_pin(self, pin: Pin, side: Side) -> None:
         self.visible_pins[pin] = True
@@ -336,6 +364,7 @@ class Cable:
     show_equiv: bool = False
     length: Optional[float] = None  # None: unknown, which is not the same as 0
     length_unit: Optional[str] = None
+    od: Optional[float] = None  # insulation diameter of each wire in mm
     color: Optional[Color] = None
     wirecount: Optional[int] = None
     shield: Union[bool, Color] = False
@@ -397,6 +426,11 @@ class Cable:
         elif self.length_unit is None:
             self.length_unit = "m"
 
+        try:
+            self.od = parse_od(self.od)
+        except ValueError as e:
+            raise ValueError(f"Cable {self.name}: {e}") from e
+
         self.connections = []
 
         if self.wirecount:  # number of wires explicitly defined
@@ -449,6 +483,11 @@ class Cable:
 
         for i, item in enumerate(self.additional_components):
             if isinstance(item, dict):
+                if "fits" in item or "pins" in item:
+                    raise ValueError(
+                        f"Cable {self.name}: fits and pins are only checked on a "
+                        f"connector's additional components, not on a cable's"
+                    )
                 self.additional_components[i] = AdditionalComponent(**item)
 
     # The *_pin arguments accept a tuple, but it seems not in use with the current code.
