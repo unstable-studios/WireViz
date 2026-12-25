@@ -297,6 +297,23 @@ class Connector:
             if isinstance(item, dict):
                 self.additional_components[i] = AdditionalComponent(**item)
 
+    def resolve_pin(self, pin: Pin) -> Pin:
+        """Return the pin number for a pin number or pin label."""
+        # check if provided name is ambiguous
+        if pin in self.pins and pin in self.pinlabels:
+            if self.pins.index(pin) != self.pinlabels.index(pin):
+                raise Exception(
+                    f"{self.name}:{pin} is defined both in pinlabels and pins, for different pins."
+                )
+            # TODO: Maybe issue a warning if present in both lists but referencing the same pin?
+        if pin in self.pinlabels:
+            if self.pinlabels.count(pin) > 1:
+                raise Exception(f"{self.name}:{pin} is defined more than once.")
+            pin = self.pins[self.pinlabels.index(pin)]  # map pin name to pin number
+        if pin not in self.pins:
+            raise Exception(f"{self.name}:{pin} not found.")
+        return pin
+
     def activate_pin(self, pin: Pin, side: Side) -> None:
         self.visible_pins[pin] = True
         if side == Side.LEFT:
