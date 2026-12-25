@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.6.0](https://github.com/unstable-studios/WireViz/compare/v0.5.1...v0.6.0) (2026-12-25)
+
+
+### Features
+
+* check that wires fit their terminals, seals and splices ([#57](https://github.com/unstable-studios/WireViz/issues/57)) ([69dd4ef](https://github.com/unstable-studios/WireViz/commit/69dd4efb4a406715930ece7777c7a9196c945ad2))
+
 ## [0.5.1](https://github.com/unstable-studios/WireViz/compare/v0.5.0...v0.5.1) (2026-12-25)
 
 
