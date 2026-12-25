@@ -40,6 +40,9 @@ except UnreferencedComponentsError as e:
     print(e.components)   # ['J3', 'W12']
 ```
 
+With `--strict`, a wire that does not suit its terminal, seal or splice is also an
+error; see [Wire fit](docs/syntax.md#wire-fit).
+
 ## `--merge` — one harness from many files
 
 `--prepend` concatenates files as **raw text**, so splitting a harness across

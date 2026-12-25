@@ -11,9 +11,9 @@ import yaml
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).parent.parent))  # add src/wireviz to PATH
 
-from wireviz import wv_sheets, wv_yaml
+from wireviz import wv_fit, wv_sheets, wv_yaml
 from wireviz.DataClasses import Metadata, Options, Tweak
-from wireviz.wv_errors import UnreferencedComponentsError
+from wireviz.wv_errors import UnreferencedComponentsError, WireFitError
 from wireviz.Harness import Harness
 from wireviz.wv_helper import (
     expand,
@@ -383,6 +383,18 @@ def parse(
         print(f"Warning: {message}")
 
     # harness population completed =============================================
+
+    misfits, unchecked = wv_fit.check(harness)
+    for note in unchecked:
+        print(f"Warning: {note}")
+    if misfits and strict:
+        raise WireFitError(
+            "These wires do not suit the parts they go into:\n"
+            + "\n".join(f"  {misfit.message}" for misfit in misfits),
+            misfits,
+        )
+    for misfit in misfits:
+        print(f"Warning: {misfit.message}")
 
     if "additional_bom_items" in yaml_data:
         for line in yaml_data["additional_bom_items"]:
