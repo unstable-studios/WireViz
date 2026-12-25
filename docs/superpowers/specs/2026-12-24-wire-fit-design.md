@@ -30,6 +30,7 @@ four 16 AWG wires in a 12-10 AWG barrel that is too tight to load.
 - An `od` rating means one wire per cavity; two wires there is a misfit.
 - A part with `qty: 0` is not checked. Neither is a part without `fits`.
 - If a rated pin has a wire with no usable gauge or no `od`, a warning names the wire.
+  A rated pin with a loop is not checked, and a warning names the pin.
 
 ## Result
 

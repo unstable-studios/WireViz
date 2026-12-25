@@ -21,13 +21,15 @@ Range = Tuple[float, float]  # smallest and largest accepted value
 
 TOLERANCE = 0.02  # datasheets round, e.g. 0.5 mm² for 20 AWG (0.518 mm²)
 
-_AWG = r"\d+/0|\d+"
-_MM = r"\d+(?:\.\d+)?"
+_AWG = r"[1-9]/0|0{1,4}|[1-9]\d?"
+_MM = r"\d+(?:\.\d+)?|\.\d+"
 
 
 def _awg_number(text: str) -> int:
-    """Return the gauge number, where 1/0 is 0, 2/0 is -1, and so on."""
-    return 1 - int(text[:-2]) if text.endswith("/0") else int(text)
+    """Return the gauge number, where 1/0 is 0, 2/0 (or 00) is -1, and so on."""
+    if text.endswith("/0"):
+        return 1 - int(text[0])
+    return int(text) or 1 - len(text)
 
 
 def awg_area(number: int) -> float:
@@ -38,13 +40,19 @@ def awg_area(number: int) -> float:
 
 def standard_awg(mm2: float) -> int:
     """Return the usual AWG equivalent: the nearest even size by area ratio."""
-    sizes = [-3, -2, -1, *range(0, 41, 2)]
+    # continues past 4/0 (-3) so that larger wires do not count as 4/0
+    sizes = [*range(-12, 0), *range(0, 41, 2)]
     return min(sizes, key=lambda n: abs(math.log(awg_area(n) / mm2)))
 
 
 def _parse_range(key: str, value: Any, number: str) -> Optional[Tuple[str, str]]:
     if value is None:
         return None
+    if key == "awg" and value == 0 and value is not False:
+        raise ValueError(
+            "awg must be written as 1/0, 2/0, 3/0 or 4/0 for these sizes, "
+            "because YAML reads 0, 00, 000 and 0000 as the same number"
+        )
     match = re.fullmatch(rf"\s*({number})\s*(?:[-–]\s*({number})\s*)?", str(value))
     if not match:
         raise ValueError(
@@ -118,13 +126,14 @@ class _Wire:
 
 
 def _wire(cable: "Cable", port: Any) -> _Wire:
-    text = str(cable.gauge)
+    gauge = cable.gauge
+    text = f"{gauge:g}" if isinstance(gauge, float) else str(gauge)
     unit = str(cable.gauge_unit)
     is_awg = unit.upper() == "AWG"
     area = None
     if is_awg and re.fullmatch(_AWG, text):
         area = awg_area(_awg_number(text))
-    elif unit in ("mm²", "mm2") and re.fullmatch(_MM, text):
+    elif unit.lower() in ("mm²", "mm2") and re.fullmatch(_MM, text):
         area = float(text) or None
     # the shield is not one of the insulated wires that gauge and od describe
     if port == "s":
@@ -177,19 +186,24 @@ def _od_problem(fits: Fits, wires: List[_Wire]) -> Optional[str]:
 
 
 def _wires_by_pin(harness: "Harness") -> Dict[Tuple[str, Any], List[_Wire]]:
-    # Keyed by wire end: one end can appear in several connection sets, and a
-    # wire with both ends on one pin puts two conductors there.
-    ends: Dict[Tuple[str, Any], Dict[Tuple[str, Any, str], _Wire]] = {}
+    # A wire can appear at one pin in several connection sets and is still one
+    # conductor there. Only a connection from a pin to itself puts both ends in.
+    counts: Dict[Tuple[str, Any], Dict[Tuple[str, Any], int]] = {}
     for cable in harness.cables.values():
         for c in cable.connections:
-            for end, name, pin in (
-                ("from", c.from_name, c.from_pin),
-                ("to", c.to_name, c.to_pin),
-            ):
-                if name in harness.connectors:
-                    landed = ends.setdefault((name, pin), {})
-                    landed[cable.name, c.via_port, end] = _wire(cable, c.via_port)
-    return {place: list(landed.values()) for place, landed in ends.items()}
+            places = [(c.from_name, c.from_pin), (c.to_name, c.to_pin)]
+            for place in places:
+                wires = counts.setdefault(place, {})
+                wire = (cable.name, c.via_port)
+                wires[wire] = max(wires.get(wire, 0), places.count(place))
+    return {
+        place: [
+            _wire(harness.cables[name], port)
+            for (name, port), count in wires.items()
+            for _ in range(count)
+        ]
+        for place, wires in counts.items()
+    }
 
 
 def _rated_parts(connector: "Connector") -> List[Tuple[Optional[str], Fits, List]]:
@@ -211,13 +225,19 @@ def check(harness: "Harness") -> Tuple[List[Misfit], List[str]]:
     misfits = []
     no_size: Dict[str, None] = {}  # used as ordered sets
     no_od: Dict[str, None] = {}
+    looped: Dict[str, None] = {}
     wires_by_pin = _wires_by_pin(harness)
 
     for connector in harness.connectors.values():
         for part, fits, pins in _rated_parts(connector):
             for pin in connector.pins:
+                if pin not in pins:
+                    continue
+                if any(pin in loop for loop in connector.loops):
+                    looped[f"{connector.name}:{pin}"] = None
+                    continue
                 wires = wires_by_pin.get((connector.name, pin))
-                if not wires or pin not in pins:
+                if not wires:
                     continue
                 problems = []
                 if fits.awg_range or fits.mm2_range:
@@ -247,6 +267,11 @@ def check(harness: "Harness") -> Tuple[List[Misfit], List[str]]:
         notes.append(
             "Insulation was not checked for these wires, because they have "
             f"no od: {', '.join(no_od)}"
+        )
+    if looped:
+        notes.append(
+            "Wire fit was not checked at these pins, because the size of a loop "
+            f"is not known: {', '.join(looped)}"
         )
     return misfits, notes
 

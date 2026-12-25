@@ -464,7 +464,7 @@ that do not suit it. A misfit is a warning, or an error with `--strict`.
 
 ```yaml
 fits:
-  awg: <size or range>  # conductor size, e.g. 18-16 or 2-1/0
+  awg: <size or range>  # conductor size, e.g. 18-16 or 2-1/0 (write 2/0, not 00)
   mm2: <size or range>  # conductor area, e.g. 1.0-2.0
   od: <size or range>   # insulation diameter in mm, e.g. 2.2-3.0
 ```
@@ -495,9 +495,11 @@ SP1: takes 12-10 AWG (3.31-5.26 mm²); W1 + W2 total 2.62 mm², too small
   the datasheet does.
 - An `od` rating means one wire per pin. Two wires there is a misfit.
 - Sizes may be up to 2% outside a range, because datasheets round them.
-- For a rating with only an upper limit, start the range at 0: `od: 0-3.0`.
+- For a rating with only an upper limit, start the range at 0 for `mm2` and `od`
+  (`od: 0-3.0`), and at a very thin size for `awg` (`awg: 40-16` for up to 16 AWG).
 - A part with `qty: 0` is not checked.
-- If a wire has no `gauge` or `od` to compare, a warning names it.
+- If a wire has no `gauge` or `od` to compare, or a pin has a loop on it, a warning
+  says what was not checked.
 
 A total within range does not prove that the wires go into the barrel: the area is
 copper only, and stranded wires do not pack without gaps.

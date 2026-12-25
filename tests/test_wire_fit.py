@@ -101,6 +101,14 @@ def test_filled_splice_fits():
         ("{awg: 2-1/0}", "gauge: 1/0 AWG", None),
         ("{awg: 2-1/0}", "gauge: 2/0 AWG", "too large"),
         ("{awg: 18-16}", "{gauge: 16, gauge_unit: AWG}", None),
+        ("{awg: 18-16}", "{gauge: 16.0, gauge_unit: AWG}", None),
+        # 00 is another way to write 2/0
+        ("{awg: 2/0}", "gauge: 00 AWG", None),
+        ("{awg: 1/0}", "gauge: 0000 AWG", "too large"),
+        ("{awg: '00'}", "gauge: 2/0 AWG", None),
+        ("{awg: 2-000}", "gauge: 3/0 AWG", None),
+        ("{mm2: 0.5-0.75}", "gauge: .75 mm2", None),
+        ("{mm2: 0.5-1.0}", "gauge: 1.5 MM2", "too large"),
         # both ratings: each wire is held to the one in its own unit
         ("{awg: 18-16, mm2: 1.0-2.0}", "gauge: 18 AWG", None),
         ("{awg: 18-16, mm2: 1.0-2.0}", "gauge: 2 mm2", None),
@@ -110,6 +118,10 @@ def test_filled_splice_fits():
         ("{awg: 20-16}", "gauge: 1.5 mm2", None),
         ("{awg: 20-16}", "gauge: 2.5 mm2", "too large"),
         ("{mm2: 0-1.5}", "gauge: 28 AWG", None),  # no lower limit
+        ("{awg: 40-16}", "gauge: 28 AWG", None),
+        ("{awg: 2-4/0}", "gauge: 120 mm2", None),
+        ("{awg: 2-4/0}", "gauge: 240 mm2", "too large"),
+        ("{mm2: 150-240}", "gauge: 4/0 AWG", "too small"),
         # tolerance: 2 % either side
         ("{mm2: 1.0-2.0}", "gauge: 2.04", None),
         ("{mm2: 1.0-2.0}", "gauge: 2.05", "too large"),
@@ -117,9 +129,22 @@ def test_filled_splice_fits():
         ("{mm2: 1.0-2.0}", "gauge: 0.97", "too small"),
     ],
 )
-def test_one_wire(fits, wire, verdict):
+def test_one_wire(capsys, fits, wire, verdict):
     found = misfits(splice(fits, wire.strip("{}")))
+    assert capsys.readouterr().out == ""  # nothing left unchecked
     assert [m.rsplit(", ", 1)[1] for m in found] == ([verdict] if verdict else [])
+
+
+def test_mixed_units_use_the_area_rating():
+    wires = (AWG16, "gauge: 1.5 mm2")
+    assert misfits(splice("{awg: 16, mm2: 2.5-3.0}", *wires)) == []
+    (message,) = misfits(splice("{awg: 12-10, mm2: 1.0-2.0}", *wires))
+    assert message == "S: takes 1.0-2.0 mm²; W1 + W2 total 2.81 mm², too large"
+
+
+def test_part_is_named_by_its_first_part_number():
+    parts = "      - {type: Terminal, spn: S-9, fits: {awg: 18}}"
+    assert misfits(housing(parts, AWG16))[0].startswith("H:1 (A): Terminal S-9 takes")
 
 
 def test_seal_insulation():
@@ -131,8 +156,9 @@ def test_seal_insulation():
     ]
 
 
-def test_two_wires_in_one_seal():
-    assert misfits(splice("{od: 2.2-3.0}", f"{AWG16}, od: 2.3", AWG16)) == [
+@pytest.mark.parametrize("wires", [(f"{AWG16}, od: 2.3", AWG16), (AWG16, AWG16)])
+def test_two_wires_in_one_seal(wires):
+    assert misfits(splice("{od: 2.2-3.0}", *wires)) == [
         "S: takes one wire (insulation 2.2-3.0 mm); W1 + W2 share it"
     ]
 
@@ -199,6 +225,42 @@ connections:
     assert misfits(yaml_str) == []
 
 
+def test_wire_continuing_through_a_connector_counts_once():
+    yaml_str = """
+connectors:
+  A: {pincount: 1}
+  B: {pincount: 1, fits: {awg: 28}}
+  C: {pincount: 1}
+cables:
+  W1: {wirecount: 1, gauge: 28 AWG}
+connections:
+  - - A: [1]
+    - W1: [1]
+    - B: [1]
+  - - B: [1]
+    - W1: [1]
+    - C: [1]
+"""
+    assert misfits(yaml_str) == []
+
+
+def test_loops_are_reported_as_unchecked(capsys):
+    yaml_str = """
+connectors:
+  X: {pincount: 3, fits: {od: 1-2}, loops: [[1, 2]]}
+  Y: {pincount: 3, loops: [[1, 2]]}
+cables:
+  W1: {wirecount: 3, od: 1.5}
+connections:
+  - - X: [1, 2, 3]
+    - W1: [1, 2, 3]
+    - Y: [1, 2, 3]
+"""
+    assert misfits(yaml_str) == []
+    out = capsys.readouterr().out
+    assert "loop" in out and "X:1, X:2\n" in out
+
+
 def test_wires_of_a_multicore_cable_are_named():
     yaml_str = """
 connectors:
@@ -236,6 +298,7 @@ connections:
     [
         ("color: RD", "no gauge in AWG or mm²"),
         ("gauge: 3 furlongs", "no gauge in AWG or mm²"),
+        ("gauge: 0", "no gauge in AWG or mm²"),
     ],
 )
 def test_unknown_size_is_reported_not_guessed(capsys, wire, reason):
@@ -297,6 +360,7 @@ def test_cli_strict_fails_before_writing(tmp_path):
         ("12-10", "awg, mm2 or od"),
         ("{awg: large}", "awg"),
         ("{awg: 12-}", "awg"),
+        ("{awg: 00}", "1/0"),  # YAML reads 0, 00 and 0000 all as the number 0
         ("{mm2: -1}", "mm2"),
         ("{od: 2.2-3.0 in}", "od"),
         ("{od: true}", "od"),
