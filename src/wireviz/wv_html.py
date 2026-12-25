@@ -22,7 +22,7 @@ def _strip_svg_prolog(svg: str) -> str:
         "^<[?]xml [^?>]*[?]>[^<]*<!DOCTYPE [^>]*>",
         "<!-- XML and DOCTYPE declarations from SVG file removed -->",
         svg,
-        1,
+        count=1,
     )
 
 
