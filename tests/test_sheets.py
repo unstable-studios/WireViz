@@ -9,6 +9,8 @@ stubs naming their sheet, and a single-sheet split reproduces the
 original graph byte-identically.
 """
 
+import re
+
 import pytest
 
 from wireviz import wireviz, wv_sheets
@@ -228,3 +230,47 @@ def test_shield_connections_cross_sheets():
         harness, {"main": ["X1", "W1", "W2", "X2"], "aux": ["W3", "X3"]}
     )["aux"].graph.source
     assert 'port="ws"' in aux  # shield row rendered on the cable's sheet
+
+
+# X2 has one pin wired on each sheet, so neither sheet alone shows how many of
+# its pins are used.
+SHARED_CONNECTOR = """
+connectors:
+  X1: {{pincount: 1}}
+  X2: {{pincount: 2, additional_components: [{{type: Part, qty_multiplier: {0}}}]}}
+  X3: {{pincount: {2}, additional_components: [{{type: Part, qty_multiplier: {1}}}]}}
+cables:
+  W1: {{wirecount: 1}}
+  W2: {{wirecount: 1}}
+connections:
+  - [X1: [1], W1: [1], X2: [1]]
+  - [X2: [2], W2: [1], X3: [1]]
+"""
+
+
+@pytest.mark.parametrize(
+    "sheets",
+    [
+        {"one": ["X1", "W1", "X2"], "two": ["W2", "X3"]},
+        {"one": ["X2"], "two": ["X1", "W1", "W2", "X3"]},  # wired only elsewhere
+    ],
+)
+@pytest.mark.parametrize(
+    "multiplier, other, other_pins",
+    [("populated", "pincount", 1), ("unpopulated", "populated", 1),
+     ("unpopulated", "unpopulated", 1), ("unpopulated", "unpopulated", 2)],
+)
+def test_part_quantities_count_pins_wired_on_other_sheets(
+    sheets, multiplier, other, other_pins
+):
+    harness = wireviz.parse(
+        SHARED_CONNECTOR.format(multiplier, other, other_pins), return_types="harness"
+    )
+    parts = re.compile(r"[\d.]+ x #\d+ \(Part\)")
+    whole = sorted(parts.findall(harness.create_graph().source))
+    drawn = [
+        part
+        for sub in wv_sheets.split(harness, sheets).values()
+        for part in parts.findall(sub.create_graph().source)
+    ]
+    assert sorted(drawn) == whole
