@@ -131,7 +131,8 @@ def _wire(cable: "Cable", port: Any) -> _Wire:
     unit = str(cable.gauge_unit)
     is_awg = unit.upper() == "AWG"
     area = None
-    if is_awg and re.fullmatch(_AWG, text):
+    # A number 0 (not the text "0") may have been written 0, 00, 000 or 0000
+    if is_awg and gauge != 0 and re.fullmatch(_AWG, text):
         area = awg_area(_awg_number(text))
     elif unit.lower() in ("mm²", "mm2") and re.fullmatch(_MM, text):
         area = float(text) or None
@@ -261,7 +262,7 @@ def check(harness: "Harness") -> Tuple[List[Misfit], List[str]]:
     if no_size:
         notes.append(
             "Wire size was not checked where these wires land, because they have "
-            f"no gauge in AWG or mm²: {', '.join(no_size)}"
+            f"no usable gauge in AWG or mm²: {', '.join(no_size)}"
         )
     if no_od:
         notes.append(

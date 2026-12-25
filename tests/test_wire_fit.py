@@ -207,6 +207,24 @@ connections:
     assert misfits(yaml_str)[0].endswith("W1 + W1 total 2.62 mm², too small")
 
 
+def test_both_ends_still_count_when_the_wire_is_listed_again():
+    yaml_str = """
+connectors:
+  S: {style: simple, fits: {awg: 16}}
+  X: {pincount: 1}
+cables:
+  W1: {wirecount: 1, gauge: 16 AWG}
+connections:
+  - - S: [1]
+    - W1: [1]
+    - S: [1]
+  - - S: [1]
+    - W1: [1]
+    - X: [1]
+"""
+    assert "W1 + W1 total" in misfits(yaml_str)[0]
+
+
 def test_wire_end_listed_in_two_sets_counts_once():
     yaml_str = """
 connectors:
@@ -247,7 +265,7 @@ connections:
 def test_loops_are_reported_as_unchecked(capsys):
     yaml_str = """
 connectors:
-  X: {pincount: 3, fits: {od: 1-2}, loops: [[1, 2]]}
+  X: {pincount: 3, fits: {od: 2-3}, loops: [[1, 2]]}
   Y: {pincount: 3, loops: [[1, 2]]}
 cables:
   W1: {wirecount: 3, od: 1.5}
@@ -256,7 +274,8 @@ connections:
     - W1: [1, 2, 3]
     - Y: [1, 2, 3]
 """
-    assert misfits(yaml_str) == []
+    (message,) = misfits(yaml_str)  # pin 3 has no loop, so it is checked
+    assert message.startswith("X:3: ")
     out = capsys.readouterr().out
     assert "loop" in out and "X:1, X:2\n" in out
 
@@ -296,9 +315,11 @@ connections:
 @pytest.mark.parametrize(
     "wire, reason",
     [
-        ("color: RD", "no gauge in AWG or mm²"),
-        ("gauge: 3 furlongs", "no gauge in AWG or mm²"),
-        ("gauge: 0", "no gauge in AWG or mm²"),
+        ("color: RD", "no usable gauge in AWG or mm²"),
+        ("gauge: 3 furlongs", "no usable gauge in AWG or mm²"),
+        ("gauge: 0", "no usable gauge in AWG or mm²"),
+        # YAML reads this as the number 0, so it could be any of 1/0 to 4/0
+        ("gauge: 0000, gauge_unit: AWG", "no usable gauge in AWG or mm²"),
     ],
 )
 def test_unknown_size_is_reported_not_guessed(capsys, wire, reason):
