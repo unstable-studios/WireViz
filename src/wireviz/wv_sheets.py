@@ -168,6 +168,22 @@ def _stub(original: Connector, pins: List, sheet: str) -> Connector:
     )
 
 
+def _fix_part_quantities(connector: Connector) -> None:
+    """Replace quantity multipliers by the quantities they give.
+
+    `populated` and `unpopulated` count wired pins, and one sheet may show only
+    some of the wires on the connector.
+    """
+    parts = []
+    for part in connector.additional_components:
+        multiplier = connector.get_qty_multiplier(part.qty_multiplier)
+        if multiplier != 0:  # like generate_bom(), leave out parts not needed
+            part.qty *= multiplier
+            part.qty_multiplier = None
+            parts.append(part)
+    connector.additional_components = parts
+
+
 def split(
     harness: Harness, sheets: dict, assignment: Optional[Dict[str, str]] = None
 ) -> "Dict[str, Harness]":
@@ -179,6 +195,8 @@ def split(
     harness split onto a single sheet reproduces the original graph
     byte-identically. A caller that already ran :func:`assign` can pass its
     result to skip re-running the inference.
+
+    Every sub-harness shares the BOM of ``harness``, so add BOM items first.
     """
     if assignment is None:
         assignment = assign(harness, sheets)
@@ -190,11 +208,15 @@ def split(
             options=copy.deepcopy(harness.options),
             tweak=copy.deepcopy(harness.tweak),
         )
+        # one BOM is published for the whole harness, so the ids printed on
+        # every sheet have to be its ids
+        sub._bom = harness.bom()
 
         # components of this sheet, in original insertion order
         for name, connector in harness.connectors.items():
             if assignment[name] == sheet:
                 connector = copy.deepcopy(connector)
+                _fix_part_quantities(connector)
                 connector.ports_left = False
                 connector.ports_right = False
                 connector.visible_pins = {}

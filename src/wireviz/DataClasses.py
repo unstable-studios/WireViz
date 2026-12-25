@@ -334,7 +334,7 @@ class Cable:
     gauge: Optional[float] = None
     gauge_unit: Optional[str] = None
     show_equiv: bool = False
-    length: float = 0
+    length: Optional[float] = None  # None: unknown, which is not the same as 0
     length_unit: Optional[str] = None
     color: Optional[Color] = None
     wirecount: Optional[int] = None
@@ -392,7 +392,7 @@ class Cable:
                     f"Warning: Cable {self.name} length_unit={self.length_unit} is ignored because its length contains {u}"
                 )
             self.length_unit = u
-        elif not isinstance(self.length, (int, float)):
+        elif self.length is not None and not isinstance(self.length, (int, float)):
             raise Exception(f"Cable {self.name} length has a non-numeric value")
         elif self.length_unit is None:
             self.length_unit = "m"
@@ -470,7 +470,10 @@ class Cable:
                 Connection(from_name, from_pin[i], via_wire[i], to_name, to_pin[i])
             )
 
-    def get_qty_multiplier(self, qty_multiplier: Optional[CableMultiplier]) -> float:
+    def get_qty_multiplier(
+        self, qty_multiplier: Optional[CableMultiplier]
+    ) -> Optional[float]:
+        """Return the multiplier, or None if it depends on a length that is unknown."""
         if not qty_multiplier:
             return 1
         elif qty_multiplier == "wirecount":
@@ -480,7 +483,7 @@ class Cable:
         elif qty_multiplier == "length":
             return self.length
         elif qty_multiplier == "total_length":
-            return self.length * self.wirecount
+            return None if self.length is None else self.length * self.wirecount
         else:
             raise ValueError(
                 f"invalid qty multiplier parameter for cable {qty_multiplier}"
