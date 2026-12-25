@@ -17,9 +17,24 @@ HEADER_PN = "P/N"
 HEADER_MPN = "MPN"
 HEADER_SPN = "SPN"
 
+UNKNOWN_QTY = "?"
+
 BOMKey = Tuple[str, ...]
 BOMColumn = str  # = Literal[*BOM_COLUMNS_ALWAYS, *BOM_COLUMNS_OPTIONAL]
 BOMEntry = Dict[BOMColumn, Union[str, int, float, List[str], None]]
+
+
+def part_qty(
+    component: Union[Connector, Cable], part: AdditionalComponent
+) -> Optional[float]:
+    """Return how many of part the component needs, or None if that is unknown."""
+    multiplier = component.get_qty_multiplier(part.qty_multiplier)
+    return None if multiplier is None else part.qty * multiplier
+
+
+def qty_str(qty: Optional[float]) -> str:
+    """Return the quantity as shown to the reader."""
+    return UNKNOWN_QTY if qty is None else str(qty)
 
 
 def optional_fields(part: Union[Connector, Cable, AdditionalComponent]) -> BOMEntry:
@@ -35,21 +50,24 @@ def get_additional_component_table(
     rows = []
     if component.additional_components:
         rows.append(["Additional components"])
-        # Ignore components that have qty 0
+        # Ignore components that have qty 0 (but not those of unknown qty)
         for part in [
             part
             for part in component.additional_components
-            if component.get_qty_multiplier(part.qty_multiplier)
+            if component.get_qty_multiplier(part.qty_multiplier) != 0
         ]:
+            qty = part_qty(component, part)
             common_args = {
-                "qty": part.qty * component.get_qty_multiplier(part.qty_multiplier),
+                "qty": qty,
                 "unit": part.unit,
                 "bgcolor": part.bgcolor,
             }
             if harness.options.mini_bom_mode:
                 id = get_bom_index(
                     harness.bom(),
-                    bom_entry_key({**asdict(part), "description": part.description}),
+                    bom_entry_key(
+                        {**asdict(part), "description": part.description, "qty": qty}
+                    ),
                 )
                 rows.append(
                     component_table_entry(
@@ -68,16 +86,16 @@ def get_additional_component_table(
 def get_additional_component_bom(component: Union[Connector, Cable]) -> List[BOMEntry]:
     """Return a list of BOM entries with additional components."""
     bom_entries = []
-    # Ignore components that have qty 0
+    # Ignore components that have qty 0 (but not those of unknown qty)
     for part in [
         part
         for part in component.additional_components
-        if component.get_qty_multiplier(part.qty_multiplier)
+        if component.get_qty_multiplier(part.qty_multiplier) != 0
     ]:
         bom_entries.append(
             {
                 "description": part.description,
-                "qty": part.qty * component.get_qty_multiplier(part.qty_multiplier),
+                "qty": part_qty(component, part),
                 "unit": part.unit,
                 "designators": component.name if component.show_name else None,
                 **optional_fields(part),
@@ -87,11 +105,15 @@ def get_additional_component_bom(component: Union[Connector, Cable]) -> List[BOM
 
 
 def bom_entry_key(entry: BOMEntry) -> BOMKey:
-    """Return a tuple of string values from the dict that must be equal to join BOM entries."""
+    """Return a tuple of string values from the dict that must be equal to join BOM entries.
+
+    Entries of unknown quantity only join each other: added to known ones they
+    would either hide the known total or make it look complete.
+    """
     if "key" not in entry:
         entry["key"] = tuple(
             clean_whitespace(make_str(entry.get(c))) for c in BOM_COLUMNS_IN_KEY
-        )
+        ) + (UNKNOWN_QTY if entry.get("qty", 1) is None else "",)
     return entry["key"]
 
 
@@ -200,13 +222,20 @@ def generate_bom(harness: "Harness") -> List[BOMEntry]:
         designators = sum(
             (make_list(entry.get("designators")) for entry in group_entries), []
         )
-        total_qty = sum(entry.get("qty", 1) for entry in group_entries)
+        quantities = [entry.get("qty", 1) for entry in group_entries]
+        if None in quantities:  # then all are, see bom_entry_key()
+            total_qty = None
+        else:
+            total_qty = sum(quantities)
+            total_qty = (
+                int(total_qty)
+                if float(total_qty).is_integer()
+                else round(total_qty, 3)
+            )
         bom.append(
             {
                 **group_entries[0],
-                "qty": int(total_qty)
-                if float(total_qty).is_integer()
-                else round(total_qty, 3),
+                "qty": total_qty,
                 "designators": sorted(set(designators)),
             }
         )
@@ -240,13 +269,14 @@ def bom_list(bom: List[BOMEntry]) -> List[List[str]]:
     return [
         [bom_headings.get(k, k.capitalize()) for k in keys]
     ] + [  # Create header row with key names
-        [make_str(entry.get(k)) for k in keys] for entry in bom
+        [qty_str(entry[k]) if k == "qty" else make_str(entry.get(k)) for k in keys]
+        for entry in bom
     ]  # Create string list for each entry row
 
 
 def component_table_entry(
     type: str,
-    qty: Union[int, float],
+    qty: Optional[float],
     unit: Optional[str] = None,
     bgcolor: Optional[Color] = None,
     pn: Optional[str] = None,
@@ -262,7 +292,7 @@ def component_table_entry(
         pn_info_string(HEADER_SPN, supplier, spn),
     ]
     output = (
-        f"{qty}"
+        qty_str(qty)
         + (f" {unit}" if unit else "")
         + f" x {type}"
         + ("<br/>" if any(part_number_list) else "")

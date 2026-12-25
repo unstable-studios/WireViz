@@ -110,6 +110,8 @@ tweak:  # optional tweaking of .gv output
                                 # or   length: 2.5 ft -> "ft" is used as the unit
                                 # Units are not converted during BOM generation;
                                 # different units result in separate BOM entries.
+                                # If omitted, the length is unknown: the BOM shows "?" on
+                                # a separate line, and never adds it to known lengths.
   shield: <bool/color>  # defaults to false
                         # setting to true will display the shield as a thin black line
                         # using a color (see below) will render the shield in that color
@@ -420,6 +422,7 @@ Parts can be added to a connector or cable in the section `<additional-component
                   # terminations     number of terminations on a cable/bundle
                   # length           length of cable/bundle
                   # total_length     sum of lengths of each wire in the bundle
+                  # (qty is "?" when this depends on a length that is not given)
   unit: <str>
   pn: <str>            # [internal] part number
   manufacturer: <str>  # manufacturer name  
