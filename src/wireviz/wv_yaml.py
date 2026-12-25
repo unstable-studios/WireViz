@@ -58,31 +58,26 @@ class MergingSafeLoader(yaml.SafeLoader):
 class StrictSafeLoader(MergingSafeLoader):
     """SafeLoader that refuses duplicate mapping keys."""
 
-
-def _construct_mapping(loader, node, deep=False):
-    # Check the keys written literally in this mapping, BEFORE flatten_mapping
-    # merges any anchor in. Overriding an inherited field (`<<: *anchor` then
-    # `subtype: ...`) is legitimate YAML; the same key typed twice is not.
-    seen = set()
-    for key_node, _ in node.value:
-        if key_node.tag == MERGE_TAG:
-            continue
-        key = key_node.value
-        if key in seen:
-            line = key_node.start_mark.line + 1
-            raise DuplicateKeyError(
-                f"Duplicate key {key!r} at line {line}. YAML would keep only "
-                f"the last one, discarding the earlier value silently.",
-                key,
-                line,
-            )
-        seen.add(key)
-    return MergingSafeLoader.construct_mapping(loader, node, deep=deep)
-
-
-StrictSafeLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping
-)
+    def compose_mapping_node(self, anchor):
+        # Check each mapping as it is read, while it holds only the keys typed
+        # in it. Overriding an inherited field (`<<: *anchor` then
+        # `subtype: ...`) is legitimate YAML; the same key typed twice is not.
+        node = super().compose_mapping_node(anchor)
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag == MERGE_TAG or not isinstance(key_node, yaml.ScalarNode):
+                continue
+            key = key_node.value
+            if key in seen:
+                line = key_node.start_mark.line + 1
+                raise DuplicateKeyError(
+                    f"Duplicate key {key!r} at line {line}. YAML would keep only "
+                    f"the last one, discarding the earlier value silently.",
+                    key,
+                    line,
+                )
+            seen.add(key)
+        return node
 
 
 def safe_load(stream, strict: bool = False):

@@ -69,8 +69,8 @@ either way.
 ## Templates (`<<:`) — the same result on every PyYAML version
 
 PyYAML 6.0.5 keeps only the last of several `<<:` lines in a component, and 6.0.4
-can pick the wrong value when templates share a field. Either way fields go
-missing from the drawing and the BOM with no error. The fork merges templates
+can pick the wrong value when templates share a field. Either way the drawing and
+the BOM are wrong with no error. The fork merges templates
 itself, with the result PyYAML gave up to 6.0.3; see
 [Inheritance](docs/syntax.md#inheritance) for which template wins.
 

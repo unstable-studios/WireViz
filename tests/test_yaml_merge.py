@@ -62,11 +62,43 @@ def test_template_that_overrides_its_own_template(strict):
     assert data["library"]["nested"]["male"] == data["part"]
 
 
-def test_strict_still_rejects_a_repeated_field_in_a_template():
-    with pytest.raises(DuplicateKeyError):
-        safe_load(
-            "library:\n  nested: &n {type: A, type: B}\npart: {<<: *n}\n", strict=True
-        )
+@both_modes
+def test_template_in_a_list_that_overrides_its_own_template(strict):
+    # list items are constructed after the parts that use them
+    data = safe_load(
+        """
+templates:
+  - &base {type: Molex KK 254, subtype: female}
+  - &male_kk {<<: *base, subtype: male}
+connectors:
+  X1: {<<: *male_kk}
+""",
+        strict=strict,
+    )
+    assert data["connectors"]["X1"] == {"type": "Molex KK 254", "subtype": "male"}
+    assert data["templates"][1] == data["connectors"]["X1"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "library:\n  nested: &n {type: A, type: B}\npart: {<<: *n}\n",
+        "library:\n  - &n {type: A, type: B}\npart: {<<: *n}\n",
+        "part: {<<: {type: A, type: B}}\n",  # used only as a template
+    ],
+)
+def test_strict_rejects_a_repeated_field_in_a_template(text):
+    with pytest.raises(DuplicateKeyError) as error:
+        safe_load(text, strict=True)
+    assert error.value.args[0].startswith("Duplicate key 'type' at line")
+
+
+@both_modes
+def test_deeply_nested_templates_load(strict):
+    # 2**60 copies of one field unless repeats are dropped along the way
+    levels = "".join(f"t{i}: &t{i} {{<<: [*t{i-1}, *t{i-1}]}}\n" for i in range(1, 61))
+    data = safe_load("t0: &t0 {type: A}\n" + levels, strict=strict)
+    assert data["t60"] == {"type": "A"}
 
 
 @both_modes
