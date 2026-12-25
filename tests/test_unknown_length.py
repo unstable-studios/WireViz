@@ -10,6 +10,7 @@ import pytest
 
 import wireviz.wireviz as wv
 from wireviz.wv_bom import bom_list
+from wireviz.wv_sheets import prepare
 
 CONNECTORS = """
 connectors:
@@ -128,3 +129,59 @@ def test_strict_accepts_a_missing_length():
         return_types="harness",
         strict=True,
     )
+
+
+def test_part_quantity_counts_every_wire_and_every_piece():
+    harness = harness_with(
+        "{colors: [RD, BK], length: 0.5, additional_components: "
+        "[{type: Sleeve, unit: m, qty: 2, qty_multiplier: total_length}]}"
+    )
+    assert quantities(harness, "Sleeve") == [("2", "W1")]
+
+
+def test_part_that_multiplies_to_zero_is_left_out_of_the_diagram():
+    source = (
+        harness_with(
+            "{colors: [RD], length: 0, additional_components: "
+            "[{type: Sleeve, unit: m, qty_multiplier: length}]}"
+        )
+        .create_graph()
+        .source
+    )
+    assert "Sleeve" not in source
+
+
+def test_negative_length_is_not_drawn_on_the_cable():
+    source = harness_with("{colors: [RD], length: -1}").create_graph().source
+    assert "-1 m" not in source
+
+
+def test_sheet_diagrams_use_the_ids_of_the_published_bom():
+    harness = wv.parse(
+        """
+connectors:
+  X1: {pincount: 1}
+  X2: {pincount: 1}
+  X3: {pincount: 1}
+cables:
+  W1:
+    colors: [RD]
+    length: 0.4
+    additional_components: [{type: Sleeve, unit: m, qty_multiplier: length}]
+  W2:
+    colors: [RD]
+    additional_components: [{type: Sleeve, unit: m, qty_multiplier: length}]
+connections:
+  - [X1: [1], W1: [1], X2: [1]]
+  - [X2: [1], W2: [1], X3: [1]]
+""",
+        return_types="harness",
+    )
+    ids = {
+        entry["designators"][0]: entry["id"]
+        for entry in harness.bom()
+        if "Sleeve" in entry["description"]
+    }
+    subs = prepare(harness, {"one": ["X1", "W1", "X2"], "two": ["W2", "X3"]})
+    assert f"0.4 m x #{ids['W1']} (Sleeve)" in subs["one"].create_graph().source
+    assert f"? m x #{ids['W2']} (Sleeve)" in subs["two"].create_graph().source

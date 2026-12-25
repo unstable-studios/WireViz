@@ -4,8 +4,10 @@ A fork of [wireviz/WireViz](https://github.com/wireviz/WireViz) at v0.4.1, addin
 two features to make WireViz safe to drive from a build script when the BOM is a
 **build list** rather than a sketch.
 
-Upstream behaviour is unchanged unless you pass the new flags. Existing examples,
-tutorials and the documented YAML syntax all work exactly as before.
+Upstream behaviour is unchanged unless you pass the new flags, with one exception:
+a cable with no `length` has an unknown length, not 0 m. Its BOM quantity is `?`
+(`None` in `harness.bom()`) on a row of its own, and additional components
+multiplied by that length stay in the BOM. The documented YAML syntax works as before.
 
 ## `--strict` — refuse to silently drop input
 
