@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.5.1](https://github.com/unstable-studios/WireViz/compare/v0.5.0...v0.5.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **bom:** show a missing cable length as unknown, not 0 ([#53](https://github.com/unstable-studios/WireViz/issues/53)) ([6838c87](https://github.com/unstable-studios/WireViz/commit/6838c87cb06b85eb6e6a55094c9a97d28d85a66a))
+* **yaml:** merge every template on any pyyaml version ([#55](https://github.com/unstable-studios/WireViz/issues/55)) ([7d045fa](https://github.com/unstable-studios/WireViz/commit/7d045fae791001addc11b9a07f68f9879a385ea5))
+
 ## [0.5.0](https://github.com/unstable-studios/WireViz/compare/v0.4.1...v0.5.0) (2026-08-20)
 
 
