@@ -190,6 +190,9 @@ def split(
             options=copy.deepcopy(harness.options),
             tweak=copy.deepcopy(harness.tweak),
         )
+        # one BOM is published for the whole harness, so the ids printed on
+        # every sheet have to be its ids
+        sub._bom = harness.bom()
 
         # components of this sheet, in original insertion order
         for name, connector in harness.connectors.items():
