@@ -66,6 +66,14 @@ Splitting a description across files is equivalent to writing it in one file —
 `tests/test_merge.py` asserts that the generated GraphViz source is identical
 either way.
 
+## Templates (`<<:`) — the same result on every PyYAML version
+
+PyYAML 6.0.5 keeps only the last of several `<<:` lines in a component, and 6.0.4
+can pick the wrong value when templates share a field. Either way fields go
+missing from the drawing and the BOM with no error. The fork merges templates
+itself, with the result PyYAML gave up to 6.0.3; see
+[Inheritance](docs/syntax.md#inheritance) for which template wins.
+
 ## `rankdir` — top-to-bottom layout that actually renders
 
 `rankdir` was hardcoded to `LR`, and so were the port compass points every wire

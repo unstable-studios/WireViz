@@ -579,3 +579,12 @@ See [yaml-multiline.info](https://yaml-multiline.info/) for more information.
 ## Inheritance
 
 [YAML anchors and references](https://blog.daemonl.com/2016/02/yaml.html) are useful for defining and referencing information that is used more than once in a file, e.g. when using defining multiple connectors of the same type or family. See [Demo 02](../examples/demo02.yml) for an example.
+
+```yaml
+X1:
+  <<: *molex_f  # copies every field of the anchor
+  <<: *con_i2c  # further anchors add to it
+  subtype: male # the component's own fields override both
+```
+
+If two anchors set the same field, the later `<<:` line wins. In a list (`<<: [*a, *b]`), the first anchor wins.
